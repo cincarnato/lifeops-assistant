@@ -1,11 +1,16 @@
 import {computed, ref, watch} from 'vue'
+import type {IAuthFullUser} from '@drax/identity-front'
 import {useAuthStore} from '@drax/identity-vue'
 import type {IHomeMenuSettings} from '../interfaces/IHomeMenuSettings'
 import {homeMenuPreferenceProvider} from '../providers/HomeMenuPreferenceProvider'
 
 export function useHomeMenuPreferences() {
   const auth = useAuthStore()
-  const userId = computed(() => auth.authUser?.id)
+  const userId = computed(() => {
+    // The profile endpoint can return the repository's _id without the id virtual.
+    const user: (IAuthFullUser & {_id?: string}) | null = auth.authUser
+    return user?._id ?? user?.id
+  })
   const settings = ref<IHomeMenuSettings>({})
   const loaded = ref(false)
   const loading = ref(false)
