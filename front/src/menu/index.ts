@@ -16,6 +16,13 @@ const menu: MenuItem[] = [
     auth: true
   },
   {
+    icon: 'mdi-swap-horizontal',
+    text: 'servicePayments.title',
+    link: {name: 'ServicePaymentsPage'},
+    gallery: true,
+    permission: 'servicetransaction:manage'
+  },
+  {
     icon: 'mdi-calendar-check',
     text: 'dayplan.ui.planning',
     link: {name: 'DayPlanningPage'},
@@ -181,13 +188,6 @@ const menu: MenuItem[] = [
         link: {name: 'ServiceCrudPage'},
         gallery: true,
         permission: 'service:manage'
-      },
-      {
-        icon: 'mdi-swap-horizontal',
-        text: 'servicePayments.title',
-        link: {name: 'ServicePaymentsPage'},
-        gallery: true,
-        permission: 'servicetransaction:manage'
       },
       {
         icon: 'mdi-cash-check',
