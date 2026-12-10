@@ -14,6 +14,8 @@ declare module 'vue' {
     GalleryMenuCompact: typeof import('./components/GalleryMenuCompact/GalleryMenuCompact.vue')['default']
     GalleryMenuCompactDyn: typeof import('./components/GalleryMenuCompactDyn/GalleryMenuCompactDyn.vue')['default']
     GalleryMenuPro: typeof import('./components/GalleryMenuPro/GalleryMenuPro.vue')['default']
+    HomeMenuPreferencesDialog: typeof import('./components/GalleryMenuCompact/HomeMenuPreferencesDialog.vue')['default']
+    HomeShortcutCard: typeof import('./components/GalleryMenuCompact/HomeShortcutCard.vue')['default']
     MenuCard: typeof import('./components/MenuCard/MenuCard.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']

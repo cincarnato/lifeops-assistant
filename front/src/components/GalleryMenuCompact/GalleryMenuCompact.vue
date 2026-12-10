@@ -1,255 +1,220 @@
 <script setup lang="ts">
-import {useMenu} from '../../composables/useMenu'
-import {nextTick, onBeforeUnmount, onMounted, onUpdated, PropType, ref, watch} from "vue";
-import type {IMenuItem} from "@drax/common-share";
+import {computed, reactive, ref} from 'vue'
+import {useRouter} from 'vue-router'
+import {useI18n} from 'vue-i18n'
+import {useMenu} from '@/composables/useMenu'
+import {useHomeMenuPreferences} from '@/modules/base/composables/useHomeMenuPreferences'
+import {buildHomeMenu, defaultPinnedRoutes} from '@/modules/base/pages/home/home-menu'
+import type {HomeMenuGroup} from '@/modules/base/pages/home/home-menu'
+import type {MenuItem} from '@/types/menu'
+import HomeMenuPreferencesDialog from './HomeMenuPreferencesDialog.vue'
+import HomeShortcutCard from './HomeShortcutCard.vue'
 
-type MenuColValue = number | string
+const props = defineProps<{menu: MenuItem[]}>()
+const {t, te} = useI18n()
+const {isGranted} = useMenu()
+const router = useRouter()
+const {settings, loaded, loading, saving, error, load, save} = useHomeMenuPreferences()
 
-interface IMenuItemCompact extends IMenuItem{
-  description ?: string
-  cols?: MenuColValue
-  sm?: MenuColValue
-  md?: MenuColValue
-  lg?: MenuColValue
-  xl?: MenuColValue
-  children?: IMenuItemCompact[]
+const groups = computed(() => buildHomeMenu(props.menu, item => {
+  if (!isGranted(item)) return false
+  if (!item.link) return true
+  if (!router.hasRoute(item.link.name)) return false
+  const {auth, permission} = router.resolve(item.link).meta
+  return isGranted({
+    ...item,
+    auth: auth === true,
+    permission: typeof permission === 'string' ? permission : undefined,
+  })
+}))
+const shortcuts = computed(() => groups.value.flatMap(group => group.shortcuts))
+const byRoute = computed(() => new Map(shortcuts.value.map(item => [item.link.name, item])))
+const pinnedIds = computed(() => settings.value.pinnedRoutes ?? defaultPinnedRoutes)
+const pinnedShortcuts = computed(() => pinnedIds.value.flatMap(route => {
+  const item = byRoute.value.get(route)
+  return item ? [item] : []
+}))
+const hiddenRoutes = computed(() => new Set(settings.value.hiddenRoutes))
+const sections = computed(() => groups.value.map(group => ({
+  ...group,
+  visible: group.shortcuts.filter(item => !hiddenRoutes.value.has(item.link.name)),
+})))
+const expanded = reactive<Record<string, boolean>>({})
+const dialog = ref<'pinned' | HomeMenuGroup>()
+const dialogError = ref(false)
+
+const editingGroup = computed(() => typeof dialog.value === 'object' ? dialog.value : undefined)
+const selection = computed(() => editingGroup.value
+  ? editingGroup.value.shortcuts.filter(item => !hiddenRoutes.value.has(item.link.name)).map(item => item.link.name)
+  : pinnedShortcuts.value.map(item => item.link.name))
+
+function groupTitle(group: HomeMenuGroup) {
+  const key = `homeMenu.groups.${group.id}.title`
+  return te(key) ? t(key) : group.id
 }
 
-const {isGranted, childrenGranted, hasChildrenGranted, itemText} = useMenu()
-
-const props = defineProps({
-  menu: {
-    type: Array as PropType<IMenuItemCompact[]>,
-    required: true
-  }
-});
-
-const storageKey = 'drax-gallery-menu-compact-state'
-const expandedItems = ref<Record<string, boolean>>({});
-
-const masonryGrid = ref<HTMLElement | null>(null)
-const observedCards = new Set<HTMLElement>()
-const masonryGap = 8
-let resizeObserver: ResizeObserver | undefined
-
-const updateMasonryItem = (card: HTMLElement) => {
-  const item = card.parentElement
-  if (!item?.classList.contains('gallery-compact-layout__item')) return
-
-  item.style.gridRowEnd = `span ${Math.max(1, Math.ceil(card.getBoundingClientRect().height + masonryGap))}`
+function isOpen(group: HomeMenuGroup) {
+  return expanded[group.id] ?? !!group.initiallyOpen
 }
 
-const syncMasonryItems = () => {
-  if (!masonryGrid.value || !resizeObserver) return
-
-  const currentCards = new Set(
-    Array.from(masonryGrid.value.querySelectorAll<HTMLElement>(':scope > .gallery-compact-layout__item > .v-card'))
-  )
-
-  observedCards.forEach(card => {
-    if (!currentCards.has(card)) {
-      resizeObserver?.unobserve(card)
-      observedCards.delete(card)
-    }
-  })
-
-  currentCards.forEach(card => {
-    updateMasonryItem(card)
-    if (!observedCards.has(card)) {
-      resizeObserver?.observe(card)
-      observedCards.add(card)
-    }
-  })
+function openDialog(target: 'pinned' | HomeMenuGroup) {
+  dialogError.value = false
+  dialog.value = target
 }
 
-onMounted(() => {
-  resizeObserver = new ResizeObserver(entries => {
-    entries.forEach(entry => updateMasonryItem(entry.target as HTMLElement))
-  })
+async function togglePin(route: string) {
+  const next = pinnedIds.value.includes(route)
+    ? pinnedIds.value.filter(id => id !== route)
+    : [...pinnedIds.value, route]
+  await save({pinnedRoutes: next})
+}
 
-  const savedState = localStorage.getItem(storageKey);
-  if (savedState) {
-    try {
-      expandedItems.value = JSON.parse(savedState);
-    } catch {
-      // do nothing
-    }
-  }
-
-  // Default all parent sections to expanded if not saved
-  props.menu.forEach(item => {
-    if (expandedItems.value[item.text] === undefined) {
-      expandedItems.value[item.text] = true;
-    }
-  });
-
-  nextTick(syncMasonryItems)
-});
-
-onUpdated(() => {
-  nextTick(syncMasonryItems)
-})
-
-onBeforeUnmount(() => {
-  resizeObserver?.disconnect()
-  observedCards.clear()
-})
-
-watch(expandedItems, (newVal) => {
-  localStorage.setItem(storageKey, JSON.stringify(newVal));
-}, { deep: true });
-
-const toggleItem = (text: string) => {
-  expandedItems.value[text] = !expandedItems.value[text];
-};
+async function saveDialog(routes: string[]) {
+  dialogError.value = false
+  const group = editingGroup.value
+  const result = group
+    ? await save({
+      hiddenRoutes: [
+        ...[...hiddenRoutes.value].filter(route => !group.shortcuts.some(item => item.link.name === route)),
+        ...group.shortcuts.filter(item => !routes.includes(item.link.name)).map(item => item.link.name),
+      ],
+    })
+    : await save({
+      pinnedRoutes: [...routes, ...pinnedIds.value.filter(route => !byRoute.value.has(route))],
+    })
+  if (result) dialog.value = undefined
+  else dialogError.value = true
+}
 </script>
 
 <template>
-  <v-container fluid class="pa-2 pa-sm-3">
-    <div ref="masonryGrid" class="gallery-compact-layout">
-      <template v-for="(item) in menu" :key="item.text">
+  <v-container fluid class="px-4 px-sm-6 px-lg-8 py-6 py-md-8">
+    <header class="mb-6">
+      <h1 class="text-h4 font-weight-bold">{{ t('homeMenu.title') }}</h1>
+    </header>
 
-        <div
-          v-if="item.gallery && isGranted(item) && item.children && hasChildrenGranted(item.children)"
-          :key="item.text"
-          class="gallery-compact-layout__item"
-        >
-          <v-card class="gallery-compact-section elevation-1 bg-surface">
-            <v-card-item class="pa-3 cursor-pointer" @click="toggleItem(item.text)" style="cursor: pointer;">
-              <div class="d-flex align-center w-100">
-                <v-avatar color="primary" variant="tonal" size="34" class="mr-3">
-                  <v-icon :icon="item.icon" size="19"></v-icon>
-                </v-avatar>
-                <div class="flex-grow-1 min-width-0">
-                  <div class="text-subtitle-2 font-weight-bold text-high-emphasis text-truncate">
-                    {{ itemText(item) }}
-                  </div>
-                  <div v-if="item.description" class="text-caption text-medium-emphasis text-truncate">
-                    {{ item.description }}
-                  </div>
-                </div>
-                <v-icon
-                  :icon="expandedItems[item.text] ? 'mdi-chevron-up' : 'mdi-chevron-down'"
-                  size="22"
-                  class="text-medium-emphasis ml-2"
-                ></v-icon>
-              </div>
-            </v-card-item>
-
-            <v-expand-transition>
-              <div v-show="expandedItems[item.text]">
-                <v-card-text class="pa-3 pt-0">
-                  <div class="gallery-compact-card-grid">
-                    <div
-                      v-for="child in childrenGranted(item.children) as IMenuItemCompact[]"
-                      :key="child.text"
-                    >
-                      <v-card :to="child.link" class="gallery-compact-card" variant="tonal">
-                        <div class="d-flex align-center pa-2">
-                          <v-avatar color="primary" variant="flat" size="28" class="mr-2 flex-shrink-0">
-                            <v-icon :icon="child.icon" size="17"></v-icon>
-                          </v-avatar>
-                          <div class="gallery-compact-card__label text-caption font-weight-medium min-width-0">
-                            {{ itemText(child) }}
-                          </div>
-                        </div>
-                      </v-card>
-                    </div>
-                  </div>
-                </v-card-text>
-              </div>
-            </v-expand-transition>
-          </v-card>
+    <section class="home-featured pa-4 pa-sm-6 rounded-xl mb-8" aria-labelledby="home-featured-heading">
+      <div class="d-flex align-start justify-space-between flex-wrap ga-3 mb-4">
+        <div class="d-flex align-start ga-3">
+          <v-avatar color="primary" variant="tonal" rounded="lg" size="44">
+            <v-icon icon="mdi-star-four-points-outline" />
+          </v-avatar>
+          <div>
+            <h2 id="home-featured-heading" class="text-h6 font-weight-bold">{{ t('homeMenu.featured') }}</h2>
+            <p class="text-body-2 text-medium-emphasis">{{ t('homeMenu.featuredHelp') }}</p>
+          </div>
         </div>
 
-        <div
-          v-else-if="isGranted(item) && item.gallery && !item.children"
-          :key="'e'+item.text"
-          class="gallery-compact-layout__item"
+        <v-btn
+          prepend-icon="mdi-pencil-outline"
+          variant="outlined"
+          :disabled="!loaded || saving || !shortcuts.length"
+          @click="openDialog('pinned')"
         >
-          <v-card :to="item.link" class="gallery-compact-card" variant="tonal">
-            <div class="d-flex align-center pa-2">
-              <v-avatar color="primary" variant="flat" size="28" class="mr-2 flex-shrink-0">
-                <v-icon :icon="item.icon" size="17"></v-icon>
-              </v-avatar>
-              <div class="text-caption font-weight-medium text-truncate min-width-0">
-                {{ itemText(item) }}
-              </div>
-            </div>
-          </v-card>
-        </div>
+          {{ t('homeMenu.editFeatured') }}
+        </v-btn>
+      </div>
 
+      <v-row v-if="pinnedShortcuts.length" dense>
+        <v-col v-for="item in pinnedShortcuts" :key="item.link.name" cols="6" sm="4" lg="2">
+          <HomeShortcutCard
+            :shortcut="item"
+            :disabled="!loaded || saving"
+            pinned
+            featured
+            @toggle-pin="togglePin(item.link.name)"
+          />
+        </v-col>
+      </v-row>
+      <p v-else class="text-medium-emphasis">{{ t('homeMenu.emptyPinned') }}</p>
+    </section>
+
+    <v-progress-linear v-if="loading || saving" indeterminate color="primary" :aria-label="t('homeMenu.syncing')" />
+    <v-alert v-if="error && !dialog" type="error" variant="tonal" class="mb-4" role="alert">
+      {{ t(`homeMenu.${error}`) }}
+      <template v-if="error === 'loadError'" #append>
+        <v-btn variant="text" @click="load">{{ t('homeMenu.retry') }}</v-btn>
       </template>
+    </v-alert>
+
+    <div class="d-flex flex-column ga-4">
+      <section
+        v-for="group in sections"
+        :key="group.id"
+        :aria-labelledby="`home-group-heading-${group.id}`"
+        class="home-group rounded-xl pa-4 pa-sm-5"
+      >
+        <header class="d-flex align-start align-sm-center ga-2">
+          <div class="d-flex align-start align-sm-center ga-3 flex-grow-1">
+            <v-avatar variant="tonal" rounded="lg" size="42" class="flex-shrink-0">
+              <v-icon :icon="group.icon" size="22" />
+            </v-avatar>
+            <div>
+              <h2 :id="`home-group-heading-${group.id}`" class="text-h6 font-weight-bold">{{ groupTitle(group) }}</h2>
+              <p v-if="te(`homeMenu.groups.${group.id}.description`)" class="text-body-2 text-medium-emphasis">
+                {{ t(`homeMenu.groups.${group.id}.description`) }}
+              </p>
+            </div>
+          </div>
+
+          <v-btn
+            icon="mdi-cog-outline"
+            variant="text"
+            :title="t('homeMenu.configure', {group: groupTitle(group)})"
+            :aria-label="t('homeMenu.configure', {group: groupTitle(group)})"
+            :disabled="!loaded || saving"
+            @click="openDialog(group)"
+          />
+          <v-btn
+            :icon="isOpen(group) ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+            variant="text"
+            :aria-label="t(isOpen(group) ? 'homeMenu.collapse' : 'homeMenu.expand', {group: groupTitle(group)})"
+            :aria-expanded="isOpen(group)"
+            :aria-controls="`home-group-${group.id}`"
+            @click="expanded[group.id] = !isOpen(group)"
+          />
+        </header>
+
+        <v-expand-transition>
+          <div v-show="isOpen(group)" :id="`home-group-${group.id}`" class="mt-4">
+            <v-row v-if="group.visible.length" dense>
+              <v-col v-for="item in group.visible" :key="item.link.name" cols="12" sm="6" md="4" lg="3">
+                <HomeShortcutCard
+                  :shortcut="item"
+                  :pinned="pinnedIds.includes(item.link.name)"
+                  :disabled="!loaded || saving"
+                  @toggle-pin="togglePin(item.link.name)"
+                />
+              </v-col>
+            </v-row>
+            <p v-else class="text-body-2 text-medium-emphasis">{{ t('homeMenu.emptyGroup') }}</p>
+          </div>
+        </v-expand-transition>
+      </section>
     </div>
+
+    <HomeMenuPreferencesDialog
+      v-if="dialog"
+      :group="editingGroup"
+      :title="editingGroup ? t('homeMenu.configure', {group: groupTitle(editingGroup)}) : t('homeMenu.editFeatured')"
+      :shortcuts="shortcuts"
+      :selected="selection"
+      :saving="saving"
+      :failed="dialogError"
+      @close="dialog = undefined"
+      @save="saveDialog"
+    />
   </v-container>
 </template>
 
-
 <style scoped>
-.gallery-compact-layout {
-  display: grid;
-  grid-template-columns: 1fr;
-  grid-auto-flow: dense;
-  grid-auto-rows: 1px;
-  column-gap: 8px;
+.home-featured {
+  border: thin solid rgba(var(--v-theme-primary), .28);
+  background: linear-gradient(120deg, rgba(var(--v-theme-primary), .13), rgba(var(--v-theme-primary), .035));
 }
 
-.gallery-compact-layout__item {
-  min-width: 0;
-  padding-bottom: 8px;
+.home-group {
+  border: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+  background: color-mix(in srgb, rgb(var(--v-theme-background)), rgb(var(--v-theme-surface)) 65%);
 }
-
-.gallery-compact-layout__item > .v-card {
-  width: 100%;
-}
-
-.gallery-compact-section {
-  border-radius: 8px;
-}
-
-.gallery-compact-card {
-  border-radius: 6px;
-  min-height: 44px;
-}
-
-.gallery-compact-card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(164px, 1fr));
-  gap: 6px;
-}
-
-.gallery-compact-card__label {
-  line-height: 1.2;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.gallery-compact-card :deep(.v-card__overlay) {
-  border-radius: inherit;
-}
-
-@media (min-width: 600px) {
-  .gallery-compact-layout {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 960px) {
-  .gallery-compact-layout {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 1904px) {
-  .gallery-compact-layout {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 599px) {
-  .gallery-compact-card-grid {
-    grid-template-columns: repeat(auto-fit, minmax(142px, 1fr));
-  }
-}
-
 </style>

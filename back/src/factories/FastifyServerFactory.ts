@@ -24,6 +24,7 @@ import {GoogleGmailFastifyRoutes} from "../modules/google/routes/GoogleGmailRout
 import {GoogleCalendarFastifyRoutes} from "../modules/google/routes/GoogleCalendarRoutes.js"
 import {GoogleContactsFastifyRoutes} from "../modules/google/routes/GoogleContactsRoutes.js"
 import {HealthRoutes} from "../modules/base/routes/HealthRoutes.js"
+import HomeMenuPreferenceRoutes from "../modules/base/routes/HomeMenuPreferenceRoutes.js"
 import {AccountRoutes} from "../modules/base/routes/AccountRoutes.js"
 import {NotificationFastifyRoutes} from "../modules/base/routes/NotificationRoutes.js"
 import {GoalFastifyRoutes} from "../modules/lifeops/routes/GoalRoutes.js"
@@ -102,6 +103,7 @@ function FastifyServerFactory(rootDir:string) {
     server.fastifyRegister(GoogleContactsFastifyRoutes)
     server.fastifyRegister(HealthRoutes)
     server.fastifyRegister(AccountRoutes)
+    server.fastifyRegister(HomeMenuPreferenceRoutes)
     server.fastifyRegister(NotificationFastifyRoutes)
     server.fastifyRegister(GoalFastifyRoutes)
     server.fastifyRegister(ProjectFastifyRoutes)

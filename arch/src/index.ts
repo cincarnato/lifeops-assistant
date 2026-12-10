@@ -32,6 +32,8 @@ import PushMessageSchema from './schemas/push/PushMessageSchema.js';
 import WhatsAppPhoneNumberSchema from './schemas/meta/WhatsAppPhoneNumberSchema.js';
 import WhatsAppWebhookEventSchema from './schemas/meta/WhatsAppWebhookEventSchema.js';
 
+import HomeMenuPreferenceSchema from './schemas/base/HomeMenuPreferenceSchema.js';
+
 //Import schemas
 
 const schemas = [
@@ -65,6 +67,7 @@ const schemas = [
     PushMessageSchema,
     WhatsAppPhoneNumberSchema,
     WhatsAppWebhookEventSchema,
+    HomeMenuPreferenceSchema,
     //add schemas
 ];
 
