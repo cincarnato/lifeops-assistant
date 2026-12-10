@@ -47,7 +47,7 @@ git submodule update --init --recursive
 Para inicializar o sincronizar `.agent` con la ultima version del repositorio compartido:
 
 ```bash
-./update-agent-skills.sh
+./skills-update.sh
 ```
 
 El script:
@@ -66,13 +66,13 @@ git commit -m "Update shared AI skills"
 Tambien se puede pedir al script que cree el commit:
 
 ```bash
-./update-agent-skills.sh --commit
+./skills-update.sh --commit
 ```
 
 Para usar otro mensaje:
 
 ```bash
-./update-agent-skills.sh --commit --message "Update Drax AI skills"
+./skills-update.sh --commit --message "Update Drax AI skills"
 ```
 
 ## Comandos utiles
