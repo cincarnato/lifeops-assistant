@@ -5,6 +5,7 @@ import ProjectMessages from "./Project-i18n"
 import BusinessPartnerMessages from "./BusinessPartner-i18n"
 import ServiceMessages from './Service-i18n'
 import ServiceTransactionMessages from './ServiceTransaction-i18n'
+import ServicePaymentsMessages from './ServicePayments-i18n'
 import ContactMessages from "./Contact-i18n"
 import DelegateMessages from './Delegate-i18n'
 
@@ -36,6 +37,7 @@ const messages = merge.all([
     BusinessPartnerMessages,
     ServiceMessages,
     ServiceTransactionMessages,
+    ServicePaymentsMessages,
     ContactMessages,
     DelegateMessages,
     TaskTypeMessages,

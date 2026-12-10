@@ -183,6 +183,13 @@ const menu: MenuItem[] = [
         permission: 'service:manage'
       },
       {
+        icon: 'mdi-swap-horizontal',
+        text: 'servicePayments.title',
+        link: {name: 'ServicePaymentsPage'},
+        gallery: true,
+        permission: 'servicetransaction:manage'
+      },
+      {
         icon: 'mdi-cash-check',
         text: 'servicetransaction.menu',
         link: {name: 'ServiceTransactionCrudPage'},

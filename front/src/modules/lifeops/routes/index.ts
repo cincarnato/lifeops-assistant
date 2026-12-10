@@ -3,6 +3,7 @@ import ProjectCrudRoute from "./ProjectCrudRoute"
 import BusinessPartnerCrudRoute from "./BusinessPartnerCrudRoute"
 import ServiceCrudRoute from './ServiceCrudRoute'
 import ServiceTransactionCrudRoute from './ServiceTransactionCrudRoute'
+import ServicePaymentsRoute from './ServicePaymentsRoute'
 import ContactCrudRoute from "./ContactCrudRoute"
 import DelegateCrudRoute from './DelegateCrudRoute'
 
@@ -37,6 +38,7 @@ export const routes = [
   ...BusinessPartnerCrudRoute,
   ...ServiceCrudRoute,
   ...ServiceTransactionCrudRoute,
+  ...ServicePaymentsRoute,
   ...ContactCrudRoute,
   ...DelegateCrudRoute,
   ...TaskTypeCrudRoute,
